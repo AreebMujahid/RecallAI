@@ -1,12 +1,10 @@
 # RecallAI
 
-RecallAI is an adaptive learning platform for university study. Students keep their own courses and notes, then practice with quizzes that follow what they still do not know.
-
-Uploaded files stay on the server. Questions are written from those files when a quiz starts. Mastery, revision, and study plans are calculated in the application, not by the language model.
+RecallAI is a single-student learning app. There is no account. Courses, files, questions, quiz history, mastery, revision, and study plans stay in the browser. The API only calculates results and writes questions from uploaded text.
 
 ## Layout
 
-- `frontend` — the web app
-- `backend` — the API, storage, and learning algorithms
+- `frontend` — the web app, ready for Vercel
+- `backend` — the stateless API, ready for Vercel or Render
 
-How to run each part is in [frontend/README.md](frontend/README.md) and [backend/README.md](backend/README.md).
+Run instructions are in [frontend/README.md](frontend/README.md) and [backend/README.md](backend/README.md).

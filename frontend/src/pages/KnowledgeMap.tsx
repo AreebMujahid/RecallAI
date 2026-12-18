@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Background, Controls, ReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import api from '../services/api'
+import { listStore } from '../services/localStore'
 
 export default function KnowledgeMap() {
   const [courses, setCourses] = useState<any[]>([])
   const [courseId, setCourseId] = useState('')
   const [nodes, setNodes] = useState<any[]>([])
   const [edges, setEdges] = useState<any[]>([])
-  useEffect(() => { api.get('/courses').then(({ data }) => { setCourses(data); if (data[0]) setCourseId(data[0].id) }) }, [])
+  useEffect(() => { listStore<any>('courses').then((data) => { setCourses(data); if (data[0]) setCourseId(data[0].id) }) }, [])
   useEffect(() => {
     if (!courseId) return
-    api.get(`/concepts/course/${courseId}`).then(({ data }) => {
+    listStore<any>('concepts').then((rows) => {
+      const data = rows.filter((item) => item.course_id === courseId)
       setNodes(data.map((item: any, index: number) => ({
         id: item.id, position: { x: 80 + (index % 3) * 240, y: 40 + Math.floor(index / 3) * 150 },
         data: { label: `${item.name}\n${Math.round((item.mastery || 0) * 100)}%` },

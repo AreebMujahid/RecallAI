@@ -1,15 +1,24 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
+import { listStore, putStore, newId } from '../services/localStore'
 
 export default function Planner() {
   const [courses, setCourses] = useState<any[]>([])
   const [form, setForm] = useState({ course_id: '', mode: 'automatic', algorithm: 'astar', minutes: 60, target: 0.75 })
   const [plan, setPlan] = useState<any>(null)
   const [error, setError] = useState('')
-  useEffect(() => { api.get('/courses').then(({ data }) => { setCourses(data); if (data[0]) setForm((value) => ({ ...value, course_id: data[0].id })) }) }, [])
+  useEffect(() => { listStore<any>('courses').then((data) => { setCourses(data); if (data[0]) setForm((value) => ({ ...value, course_id: data[0].id })) }) }, [])
   const run = async () => {
     setError('')
-    try { const { data } = await api.post('/planner', form); setPlan(data) } catch (err: any) { setError(err.response?.data?.detail || 'Could not build a plan') }
+    try {
+      const concepts = (await listStore<any>('concepts')).filter((item) => item.course_id === form.course_id)
+      const mastery = await listStore<any>('mastery')
+      const enriched = concepts.map((item) => ({ ...item, mastery: mastery.find((row) => row.id === `${form.course_id}:${item.name}`)?.p_mastery ?? item.mastery ?? 0.35 }))
+      const { data } = await api.post('/planner', { ...form, concepts: enriched })
+      const record = { id: newId('plan_'), course_id: form.course_id, ...data }
+      await putStore('plans', record)
+      setPlan(record)
+    } catch (err: any) { setError(err.response?.data?.detail || 'Could not build a plan') }
   }
   return <div className="dashboard-page"><header className="page-header"><div><p className="breadcrumb">Study Planner</p><h1>A* and IDA* plans</h1></div></header>
     {error && <div className="form-error">{error}</div>}

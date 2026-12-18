@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
+import { listStore, putStore, newId } from '../services/localStore'
 
 const TYPES = ['mcq', 'true_false', 'short_answer', 'long_answer', 'conceptual', 'comparison', 'scenario', 'application', 'numerical']
 
@@ -20,20 +21,31 @@ export default function AdaptiveQuiz() {
   const [busy, setBusy] = useState(false)
   const [detail, setDetail] = useState(false)
 
-  useEffect(() => { api.get('/courses').then(({ data }) => { setCourses(data); if (!courseId && data[0]) setCourseId(data[0].id) }) }, [])
+  useEffect(() => { listStore<any>('courses').then((data) => { setCourses(data); if (!courseId && data[0]) setCourseId(data[0].id) }) }, [])
   useEffect(() => {
     if (!courseId) return
-    api.get(`/concepts/course/${courseId}`).then(({ data }) => setConcepts(data)).catch(() => setConcepts([]))
-    api.get(`/documents/course/${courseId}`).then(({ data }) => setDocs(data)).catch(() => setDocs([]))
+    listStore<any>('concepts').then((data) => setConcepts(data.filter((item) => item.course_id === courseId))).catch(() => setConcepts([]))
+    listStore<any>('documents').then((data) => setDocs(data.filter((item) => item.course_id === courseId))).catch(() => setDocs([]))
   }, [courseId])
 
   const start = async () => {
     setBusy(true); setError('')
     try {
-      const { data } = await api.post('/quizzes/start', { course_id: courseId, ...form })
-      setQuiz(data.quiz); setRecommendation(data.recommendation)
-      const index = data.quiz.questions.findIndex((item: any) => item.id === data.quiz.recommended_id)
-      setCurrent(Math.max(0, index))
+      const course = courses.find((item) => item.id === courseId)
+      const documents = (await listStore<any>('documents')).filter((item) => item.course_id === courseId && (!form.document_ids.length || form.document_ids.includes(item.id)))
+      const source = documents.map((item) => `${item.filename}\n${item.text || ''}`).join('\n\n')
+      const bank = (await listStore<any>('questions')).filter((item) => item.course_id === courseId)
+      const attempts = await listStore<any>('attempts')
+      const missed = new Set(attempts.filter((item) => item.correct === false).map((item) => item.question_id))
+      const revision = bank.filter((item) => missed.has(item.id))
+      const { data } = await api.post('/quizzes/prepare', { ...form, course_name: course?.name, source, revision })
+      const questions = data.questions.map((item: any) => ({ ...item, id: item.id?.startsWith('q_') ? item.id : newId('q_'), course_id: courseId }))
+      for (const question of questions) await putStore('questions', question)
+      const quiz = { id: newId('quiz_'), course_id: courseId, status: 'active', feedback: form.feedback, mode: form.mode, difficulty: form.mode === 'manual' ? form.difficulty : null, questions, answers: {}, flagged: [] }
+      await putStore('quizzes', quiz)
+      setQuiz(quiz)
+      setRecommendation(null)
+      setCurrent(0)
     } catch (err: any) { setError(err.response?.data?.detail || 'Could not start the quiz') }
     finally { setBusy(false) }
   }
@@ -43,10 +55,22 @@ export default function AdaptiveQuiz() {
     if (!question) return
     setError('')
     try {
-      const { data } = await api.post(`/quizzes/${quiz.id}/answer`, { question_id: question.id, answer: skipped ? 'not sure' : answer, self_assessment: assessment || null })
-      setQuiz(data.quiz); setRecommendation(data.recommendation); setAnswer(''); setAssessment('')
-      if (data.quiz.recommended_id) {
-        const index = data.quiz.questions.findIndex((item: any) => item.id === data.quiz.recommended_id)
+      const masteryRows = (await listStore<any>('mastery')).filter((item) => item.course_id === courseId)
+      const mastery = Object.fromEntries(masteryRows.map((item) => [item.concept, item.p_mastery]))
+      const unanswered = quiz.questions.filter((item: any) => !quiz.answers[item.id] && item.id !== question.id)
+      const { data } = await api.post('/quizzes/grade', { question, answer: skipped ? 'not sure' : answer, self_assessment: assessment || null, mastery, unanswered, mode: quiz.mode, difficulty: quiz.difficulty })
+      const next = { ...quiz, answers: { ...quiz.answers, [question.id]: { answer: skipped ? 'not sure' : answer, correct: data.correct, skipped: data.skipped } }, status: unanswered.length ? 'active' : 'completed' }
+      if (quiz.feedback === 'immediate' || next.status === 'completed') {
+        next.questions = next.questions.map((item: any) => item.id === question.id ? { ...item, answered: true, explanation: data.explanation, correct_answer: data.correct_answer, solution_steps: data.solution_steps, formula: data.formula } : { ...item, answered: Boolean(next.answers[item.id]) })
+      }
+      await putStore('quizzes', next)
+      await putStore('attempts', { id: newId('att_'), question_id: question.id, quiz_id: quiz.id, course_id: courseId, correct: data.correct, created_at: new Date().toISOString() })
+      for (const [concept, value] of Object.entries(data.mastery as Record<string, number>)) {
+        await putStore('mastery', { id: `${courseId}:${concept}`, course_id: courseId, concept, p_mastery: value, last_review: new Date().toISOString() })
+      }
+      setQuiz(next); setRecommendation(data.recommendation); setAnswer(''); setAssessment('')
+      if (data.recommendation?.question_id) {
+        const index = next.questions.findIndex((item: any) => item.id === data.recommendation.question_id)
         if (index >= 0) setCurrent(index)
       }
     } catch (err: any) { setError(err.response?.data?.detail || 'Could not submit') }

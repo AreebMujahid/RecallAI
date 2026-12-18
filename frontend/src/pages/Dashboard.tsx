@@ -3,17 +3,25 @@ import { ArrowRight, BookOpen, BrainCircuit, Clock3, Flame, Plus, TrendingUp } f
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import api from '../services/api'
-import { useAuth } from '../contexts/AuthContext'
+import { listStore } from '../services/localStore'
 
 export default function Dashboard() {
-  const { user } = useAuth()
   const [courses, setCourses] = useState<any[]>([])
   const [analytics, setAnalytics] = useState<any>(null)
   const [error, setError] = useState('')
   useEffect(() => {
-    api.get('/courses').then(({ data }) => setCourses(data)).catch((err) => setError(err.response?.data?.detail || 'Could not load courses'))
-    api.get('/analytics/dashboard').then(({ data }) => setAnalytics(data)).catch(() => setAnalytics(null))
+    Promise.all([listStore<any>('courses'), listStore<any>('mastery'), listStore<any>('attempts')]).then(([courseRows, mastery, attempts]) => {
+      setCourses(courseRows)
+      const average = mastery.length ? mastery.reduce((sum, row) => sum + (row.p_mastery || 0), 0) / mastery.length : 0
+      setAnalytics({
+        total_courses: courseRows.length,
+        questions_attempted: attempts.length,
+        average_mastery: average,
+        concepts_mastered: mastery.filter((row) => row.p_mastery >= 0.8).length,
+        concepts_requiring_revision: mastery.filter((row) => row.p_mastery < 0.55).length,
+        learning_activity: mastery.slice(0, 8).map((row) => ({ day: row.concept, mastery: row.p_mastery })),
+      })
+    }).catch(() => setError('Could not load this browser\'s learning data'))
   }, [])
   const cards = [
     ['Total courses', analytics?.total_courses ?? courses.length, <BookOpen key="b" />],
@@ -23,7 +31,7 @@ export default function Dashboard() {
   ]
   return (
     <div className="dashboard-page">
-      <header className="page-header"><div><p className="breadcrumb">Dashboard</p><h1>Welcome back, {user?.name?.split(' ')[0]} <span>Ready to strengthen your knowledge?</span></h1></div><Link className="button primary" to="/app/courses"><Plus size={17} /> New course</Link></header>
+      <header className="page-header"><div><p className="breadcrumb">Dashboard</p><h1>Welcome back <span>Ready to strengthen your knowledge?</span></h1></div><Link className="button primary" to="/app/courses"><Plus size={17} /> New course</Link></header>
       {error && <div className="form-error">{error}</div>}
       <section className="stat-grid">{cards.map(([label, value, icon], index) => <motion.article className="stat-card" key={String(label)} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.06 }}>{String(label) === 'Total courses' ? null : null}<div className="stat-icon">{icon}</div><div><span>{String(label)}</span><strong>{String(value)}</strong></div></motion.article>)}</section>
       <section className="dashboard-grid">

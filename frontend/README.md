@@ -20,3 +20,7 @@ The API address is `VITE_API_URL` in `.env`. For local development that is `http
 ```powershell
 npm run build
 ```
+
+## Vercel
+
+Set `VITE_API_URL` to the deployed API, including the `/api` suffix. The app stores learning data in IndexedDB. Theme preference is the only localStorage value. Export a backup from Settings before clearing the browser.

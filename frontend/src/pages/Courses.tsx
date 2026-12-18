@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowLeft, BookOpen, FileText, Plus, Search, Sparkles, UploadCloud } from 'lucide-react'
 import api from '../services/api'
+import { listStore, putStore, newId, MAX_UPLOAD_BYTES } from '../services/localStore'
 
 type Course = { id: string; name: string; description: string; subject: string; progress: number; concept_count: number }
 type Doc = { id: string; filename: string }
@@ -21,7 +22,7 @@ export default function Courses() {
 
   const load = () => {
     setLoading(true)
-    api.get('/courses').then(({ data }) => setCourses(data)).catch((err) => setError(err.response?.data?.detail || 'Could not load courses')).finally(() => setLoading(false))
+    listStore<Course>('courses').then(setCourses).catch(() => setError('Could not load courses')).finally(() => setLoading(false))
   }
   useEffect(load, [])
 
@@ -31,8 +32,8 @@ export default function Courses() {
     setFile(null)
     setBusy('')
     try {
-      const { data } = await api.get(`/documents/course/${course.id}`)
-      setDocs(data)
+      const all = await listStore<Doc & { course_id: string }>('documents')
+      setDocs(all.filter((item) => item.course_id === course.id))
     } catch {
       setDocs([])
       setError('Could not load files for this course')
@@ -42,7 +43,7 @@ export default function Courses() {
   const create = async (event: React.FormEvent) => {
     event.preventDefault()
     try {
-      await api.post('/courses', form)
+      await putStore('courses', { id: newId('course_'), ...form, progress: 0, concept_count: 0 })
       setOpen(false)
       setForm({ name: '', description: '', subject: 'General' })
       load()
@@ -53,14 +54,22 @@ export default function Courses() {
 
   const upload = async () => {
     if (!selected || !file) return setError('Choose a file to upload')
+    if (file.size > MAX_UPLOAD_BYTES) return setError('File exceeds the 25 MB limit')
     setError('')
     setBusy('Uploading and extracting text...')
     const body = new FormData()
     body.append('file', file)
     try {
-      await api.post(`/documents/upload?course_id=${selected.id}`, body, { headers: { 'Content-Type': 'multipart/form-data' } })
-      const { data } = await api.get(`/documents/course/${selected.id}`)
-      setDocs(data)
+      const { data } = await api.post('/documents/extract', body, { headers: { 'Content-Type': 'multipart/form-data' } })
+      const document = { id: newId('doc_'), course_id: selected.id, filename: data.filename, text: data.text, chunks: data.chunks }
+      await putStore('documents', document)
+      const all = await listStore<Doc & { course_id: string; text?: string; chunks?: unknown[] }>('documents')
+      const mine = all.filter((item) => item.course_id === selected.id)
+      const { data: concepts } = await api.post('/concepts/organize', { documents: mine })
+      for (const concept of concepts) await putStore('concepts', { ...concept, course_id: selected.id })
+      await putStore('courses', { ...selected, concept_count: concepts.length })
+      setDocs(mine)
+      setSelected({ ...selected, concept_count: concepts.length })
       setFile(null)
       setBusy('')
     } catch (err: any) {

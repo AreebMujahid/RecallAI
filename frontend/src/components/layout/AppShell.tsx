@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { BarChart3, BrainCircuit, ClipboardCheck, GraduationCap, LayoutDashboard, Library, LogOut, Map, Moon, PanelLeft, Settings, Sun } from 'lucide-react'
+import { BarChart3, BrainCircuit, ClipboardCheck, GraduationCap, LayoutDashboard, Library, Map, Moon, PanelLeft, Settings, Sun } from 'lucide-react'
 import { useTheme } from '../../contexts/ThemeContext'
-import { useAuth } from '../../contexts/AuthContext'
 
 const groups = [
   { label: 'Study', links: [
@@ -22,7 +21,6 @@ const groups = [
 
 export default function AppShell() {
   const { theme, toggleTheme } = useTheme()
-  const { user, logout } = useAuth()
   const [collapsed, setCollapsed] = useState(false)
   return (
     <div className={`app-shell ${collapsed ? 'collapsed' : ''}`}>
@@ -56,7 +54,7 @@ export default function AppShell() {
           </nav>
         </div>
         <div className="sidebar-footer">
-          <button className="user-chip" onClick={logout}><span className="avatar">{user?.name?.[0] || 'U'}</span><span><strong>{user?.name}</strong><small>Sign out</small></span><LogOut size={15} /></button>
+          <div className="user-chip"><span className="avatar">G</span><span><strong>Guest</strong><small>Saved in this browser</small></span></div>
         </div>
       </aside>
       <main className="main-content"><Outlet /></main>

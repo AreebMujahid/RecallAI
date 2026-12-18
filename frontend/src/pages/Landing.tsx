@@ -11,8 +11,7 @@ export default function Landing() {
         <Link className="brand" to="/"><span className="brand-mark"><BrainCircuit size={20} /></span><span>RecallAI</span></Link>
         <div className="nav-actions">
           <button className="icon-button" onClick={toggleTheme} aria-label="Toggle theme">{theme === 'dark' ? '☀' : '☾'}</button>
-          <Link className="button ghost" to="/login">Log in</Link>
-          <Link className="button primary" to="/register">Get started</Link>
+          <Link className="button primary" to="/app">Start learning</Link>
         </div>
       </nav>
       <main>
@@ -21,7 +20,7 @@ export default function Landing() {
             <span className="eyebrow"><Sparkles size={14} /> Adaptive learning intelligence</span>
             <h1>Your Learning.<br /><span>Your Pace.</span> Your Intelligence.</h1>
             <p>RecallAI understands what you know, identifies what you forget, and builds a smarter learning path just for you.</p>
-            <div className="hero-buttons"><Link className="button primary large" to="/register">Get Started <ArrowRight size={17} /></Link><a className="button ghost large" href="#features">Explore Features</a></div>
+            <div className="hero-buttons"><Link className="button primary large" to="/app">Get Started <ArrowRight size={17} /></Link><a className="button ghost large" href="#features">Explore Features</a></div>
           </motion.div>
           <motion.div className="hero-visual" initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15, duration: 0.8 }}>
             <div className="orb-wrap"><div className="orb-ring ring-one" /><div className="orb-ring ring-two" /><div className="knowledge-orb"><BrainCircuit size={58} /><span>84%</span></div></div>
