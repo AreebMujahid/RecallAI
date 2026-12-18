@@ -1,0 +1,14 @@
+# Ignore everything at the repository root except the apps and the README.
+/*
+!/.gitignore
+!/README.md
+!/frontend/
+!/backend/
+
+# OS and editor files anywhere in the repo
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+.cursor/
