@@ -1,6 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import Landing from './pages/Landing'
+import Login from './pages/Login'
+import Register from './pages/Register'
 import AppShell from './components/layout/AppShell'
 import Dashboard from './pages/Dashboard'
 import Courses from './pages/Courses'
@@ -14,15 +17,29 @@ import Planner from './pages/Planner'
 import Benchmark from './pages/Benchmark'
 import Settings from './pages/Settings'
 
+function Protected({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth()
+  if (loading) return <div className="loading-screen">Loading RecallAI...</div>
+  return user ? children : <Navigate to="/login" replace />
+}
+
 export default function App() {
   return (
     <ThemeProvider>
+      <AuthProvider>
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Landing />} />
-            <Route path="/login" element={<Navigate to="/app" replace />} />
-            <Route path="/register" element={<Navigate to="/app" replace />} />
-            <Route path="/app" element={<AppShell />}>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route
+              path="/app"
+              element={
+                <Protected>
+                  <AppShell />
+                </Protected>
+              }
+            >
               <Route index element={<Dashboard />} />
               <Route path="courses" element={<Courses />} />
               <Route path="upload" element={<Upload />} />
@@ -37,6 +54,7 @@ export default function App() {
             </Route>
           </Routes>
         </BrowserRouter>
+      </AuthProvider>
     </ThemeProvider>
   )
 }
