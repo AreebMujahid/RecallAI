@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import api from '../services/api'
+import { supabase, supabaseConfigured } from '../services/supabase'
 
 type User = { id: string; name: string; email: string }
 type AuthContextValue = {
@@ -16,32 +17,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const loadProfile = async () => {
+    const { data } = await api.get('/auth/me')
+    setUser(data)
+  }
+
   useEffect(() => {
-    const token = localStorage.getItem('recall-token')
-    if (!token) {
+    if (!supabase) {
       setLoading(false)
       return
     }
-    api.get('/auth/me').then(({ data }) => setUser(data)).catch(() => localStorage.removeItem('recall-token')).finally(() => setLoading(false))
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session) {
+        setLoading(false)
+        return
+      }
+      try {
+        await loadProfile()
+      } catch {
+        await supabase?.auth.signOut()
+        setUser(null)
+      } finally {
+        setLoading(false)
+      }
+    })
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) setUser(null)
+    })
+    return () => listener.subscription.unsubscribe()
   }, [])
 
-  const saveSession = (data: { access_token: string; user: User }) => {
-    localStorage.setItem('recall-token', data.access_token)
-    setUser(data.user)
-  }
   const login = async (email: string, password: string) => {
-    const { data } = await api.post('/auth/login', { email, password })
-    saveSession(data)
+    if (!supabase) throw new Error('Supabase is not configured')
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) throw new Error(error.message)
+    await loadProfile()
   }
+
   const register = async (name: string, email: string, password: string) => {
-    const { data } = await api.post('/auth/register', { name, email, password })
-    saveSession(data)
+    if (!supabase) throw new Error('Supabase is not configured')
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { name } },
+    })
+    if (error) throw new Error(error.message)
+    if (!data.session) throw new Error('Check your email to confirm the account, then sign in')
+    await loadProfile()
   }
+
   const logout = () => {
-    localStorage.removeItem('recall-token')
+    supabase?.auth.signOut()
     setUser(null)
   }
+
   return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => useContext(AuthContext)
+export { supabaseConfigured }

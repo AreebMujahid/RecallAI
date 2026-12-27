@@ -5,6 +5,7 @@ from app.config import settings
 from app.routes.auth import current_user
 from app.services.concepts import chunk_text, organize
 from app.services.document_service import extract_text
+from app.services.file_store import store_course_file
 from app.storage.db import db, new_id
 
 router = APIRouter(prefix="/api/documents", tags=["Documents"])
@@ -36,8 +37,16 @@ async def upload_document(course_id: str, file: UploadFile = File(...), user: di
     if not text.strip():
         file_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail="No readable text was found in that file")
+    stored_path = str(file_path)
+    if settings.supabase_url and settings.supabase_service_role_key:
+        try:
+            stored_path = store_course_file(user["id"], course_id, document_id, suffix, content, file.content_type or "application/octet-stream")
+        except Exception as exc:
+            file_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=502, detail="Could not store the uploaded file") from exc
+        file_path.unlink(missing_ok=True)
     chunks = chunk_text(text, file.filename or "document")
-    db.save_document({"id": document_id, "user_id": user["id"], "course_id": course_id, "filename": file.filename, "path": str(file_path), "text": text[:30000], "chunks": chunks})
+    db.save_document({"id": document_id, "user_id": user["id"], "course_id": course_id, "filename": file.filename, "path": stored_path, "text": text[:30000], "chunks": chunks})
     concepts = organize(db.document_texts(course_id, user["id"]))
     db.replace_concepts(user["id"], course_id, concepts)
     return {"id": document_id, "filename": file.filename, "chunks": len(chunks), "concepts": len(concepts)}

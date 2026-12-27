@@ -1,9 +1,10 @@
 import axios from 'axios'
+import { supabase } from './supabase'
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api' })
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('recall-token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
+api.interceptors.request.use(async (config) => {
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null
+  if (session?.access_token) config.headers.Authorization = `Bearer ${session.access_token}`
   return config
 })
 export default api

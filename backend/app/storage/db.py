@@ -77,6 +77,13 @@ class Database:
     def user_by_email(self, email: str) -> dict | None:
         return self._one("SELECT * FROM users WHERE lower(email)=lower(?)", (email,))
 
+    def ensure_profile(self, user_id: str, email: str, name: str) -> dict:
+        current = self.user_by_id(user_id)
+        if current:
+            return current
+        self.insert_user({"id": user_id, "name": name or "Student", "email": email or "", "password_hash": "", "preferences": {"feedback": "immediate", "theme": "light"}})
+        return self.user_by_id(user_id)
+
     def user_by_id(self, user_id: str) -> dict | None:
         row = self._one("SELECT * FROM users WHERE id=?", (user_id,))
         if row and isinstance(row.get("preferences"), str):
@@ -241,4 +248,23 @@ class Database:
         return [json.loads(row["payload"]) for row in self._rows("SELECT payload FROM plans WHERE user_id=?", (user_id,))]
 
 
-db = Database(str(Path(settings.data_dir) / "recall.db"))
+_runtime = None
+
+
+def _backend():
+    global _runtime
+    if _runtime is None:
+        if settings.database_url:
+            from app.storage.pg import PostgresDatabase
+            _runtime = PostgresDatabase(settings.database_url)
+        else:
+            _runtime = Database(str(Path(settings.data_dir) / "recall.db"))
+    return _runtime
+
+
+class _DBProxy:
+    def __getattr__(self, name):
+        return getattr(_backend(), name)
+
+
+db = _DBProxy()

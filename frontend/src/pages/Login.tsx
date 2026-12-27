@@ -14,7 +14,7 @@ export default function Login() {
   const navigate = useNavigate()
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true); setError('')
-    try { await login(email, password); navigate('/app') } catch (err: any) { setError(err.response?.data?.detail || 'Unable to log in') } finally { setBusy(false) }
+    try { await login(email, password); navigate('/app') } catch (err: any) { setError(err.response?.data?.detail || err.message || 'Unable to log in') } finally { setBusy(false) }
   }
   return <AuthPanel title="Welcome back" subtitle="Continue strengthening your knowledge." footer={<>New to RecallAI? <Link to="/register">Create an account</Link></>}>
     <form onSubmit={submit} className="auth-form">

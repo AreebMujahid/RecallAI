@@ -1,12 +1,12 @@
 # RecallAI
 
-RecallAI is an adaptive learning platform for university study. Students keep their own courses and notes, then practice with quizzes that follow what they still do not know.
+RecallAI is an adaptive learning platform for university study. Students sign in, keep their own courses and notes, then practice with quizzes that follow what they still do not know.
 
-Uploaded files stay on the server. Questions are written from those files when a quiz starts. Mastery, revision, and study plans are calculated in the application, not by the language model.
+Sign-in and stored learning data live in Supabase. The API extracts document text, asks Gemini for questions, and calculates mastery, revision, and study plans.
 
 ## Layout
 
 - `frontend` — the web app
-- `backend` — the API, storage, and learning algorithms
+- `backend` — the API and learning algorithms
 
 How to run each part is in [frontend/README.md](frontend/README.md) and [backend/README.md](backend/README.md).

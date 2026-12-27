@@ -15,7 +15,7 @@ export default function Register() {
   const navigate = useNavigate()
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true); setError('')
-    try { await register(name, email, password); navigate('/app') } catch (err: any) { setError(err.response?.data?.detail || 'Unable to create account') } finally { setBusy(false) }
+    try { await register(name, email, password); navigate('/app') } catch (err: any) { setError(err.response?.data?.detail || err.message || 'Unable to create account') } finally { setBusy(false) }
   }
   return <AuthPanel title="Create your account" subtitle="Start building durable knowledge." footer={<>Already have an account? <Link to="/login">Sign in</Link></>}>
     <form onSubmit={submit} className="auth-form">
