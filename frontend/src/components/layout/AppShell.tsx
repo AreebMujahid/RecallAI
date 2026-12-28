@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { BarChart3, BrainCircuit, ClipboardCheck, GraduationCap, LayoutDashboard, Library, LogOut, Map, Moon, PanelLeft, Settings, Sun } from 'lucide-react'
+import { BrainCircuit, ClipboardCheck, FlaskConical, GraduationCap, LayoutDashboard, Library, LogOut, Moon, PanelLeft, RotateCcw, Settings, Sun } from 'lucide-react'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -9,14 +9,12 @@ const groups = [
     ['/app', LayoutDashboard, 'Dashboard'],
     ['/app/courses', GraduationCap, 'Courses'],
     ['/app/quiz', ClipboardCheck, 'Quiz'],
+    ['/app/planner', BrainCircuit, 'Study planner'],
+    ['/app/revision', RotateCcw, 'Revision'],
     ['/app/questions', Library, 'Question bank'],
   ]},
-  { label: 'Insight', links: [
-    ['/app/map', Map, 'Knowledge map'],
-    ['/app/planner', BrainCircuit, 'Study planner'],
-    ['/app/revision', ClipboardCheck, 'Revision'],
-    ['/app/analytics', BarChart3, 'Analytics'],
-    ['/app/benchmark', BarChart3, 'Benchmarks'],
+  { label: 'Lab', links: [
+    ['/app/benchmark', FlaskConical, 'Benchmarks'],
   ]},
 ] as const
 
@@ -30,33 +28,33 @@ export default function AppShell() {
         <NavLink className="brand" to="/app" aria-label="RecallAI home"><span className="brand-mark orb-mark" aria-hidden="true"><BrainCircuit size={18} /></span><span>RecallAI</span></NavLink>
       </div>
       <div className="content-toolbar">
-        <button className="icon-button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}><PanelLeft size={16} /></button>
+        <button className="icon-button sidebar-toggle" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} aria-controls="app-navigation"><PanelLeft size={16} /></button>
         <button className="button ghost" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
         </button>
       </div>
-      <aside className="sidebar">
+      <aside className="sidebar" id="app-navigation">
         <div className="side-scroll">
           {groups.map((group) => (
             <div key={group.label}>
               <p className="nav-label">{group.label}</p>
-              <nav>
+              <nav aria-label={group.label}>
                 {group.links.map(([to, Icon, label]) => (
-                  <NavLink key={to} to={to} end={to === '/app'} title={label} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                    <Icon size={17} /><span>{label}</span>
+                  <NavLink key={to} to={to} end={to === '/app'} title={label} aria-label={label} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                    <Icon size={17} aria-hidden="true" /><span>{to === '/app/planner' ? <><span className="nav-full">Study planner</span><span className="nav-short">Planner</span></> : label}</span>
                   </NavLink>
                 ))}
               </nav>
             </div>
           ))}
           <p className="nav-label">Account</p>
-          <nav>
-            <NavLink to="/app/settings" title="Settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><Settings size={17} /><span>Settings</span></NavLink>
+          <nav aria-label="Account">
+            <NavLink to="/app/settings" title="Settings" aria-label="Settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><Settings size={17} /><span>Settings</span></NavLink>
           </nav>
         </div>
         <div className="sidebar-footer">
-          <button className="user-chip" onClick={logout}><span className="avatar">{user?.name?.[0] || 'U'}</span><span><strong>{user?.name}</strong><small>Sign out</small></span><LogOut size={15} /></button>
+          <button className="user-chip" onClick={logout} aria-label="Sign out"><span className="avatar">{user?.name?.[0] || 'U'}</span><span><strong>{user?.name}</strong><small>Sign out</small></span><LogOut size={15} /></button>
         </div>
       </aside>
       <main className="main-content"><Outlet /></main>

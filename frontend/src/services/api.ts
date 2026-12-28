@@ -7,4 +7,10 @@ api.interceptors.request.use(async (config) => {
   if (session?.access_token) config.headers.Authorization = `Bearer ${session.access_token}`
   return config
 })
+
+export function apiError(error: unknown, fallback: string) {
+  const detail = axios.isAxiosError(error) ? error.response?.data?.detail : null
+  return typeof detail === 'string' && detail ? detail : fallback
+}
+
 export default api

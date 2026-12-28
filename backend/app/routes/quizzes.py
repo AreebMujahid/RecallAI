@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -14,6 +15,7 @@ from app.storage.db import db, new_id
 router = APIRouter(prefix="/api/quizzes", tags=["Quizzes"])
 OBJECTIVE = {"mcq", "true_false", "numerical"}
 WRITTEN = {"short_answer", "long_answer", "conceptual", "comparison", "scenario", "application"}
+logger = logging.getLogger(__name__)
 
 
 def _own_course(course_id: str, user_id: str) -> dict:
@@ -27,43 +29,49 @@ def _own_course(course_id: str, user_id: str) -> dict:
 def start_quiz(payload: dict, user: dict = Depends(current_user)):
     course = _own_course(payload["course_id"], user["id"])
     count = max(1, min(int(payload.get("count") or 12), 20))
-    types = payload.get("types") or ["mcq", "true_false", "short_answer", "numerical"]
+    types = [item for item in payload.get("types") or ["mcq", "true_false", "short_answer", "numerical"] if item in OBJECTIVE | WRITTEN]
+    if not types:
+        raise HTTPException(status_code=422, detail="Choose at least one supported question type")
     difficulty = payload.get("difficulty") if payload.get("mode") == "manual" else None
+    if difficulty not in (None, "easy", "medium", "hard"):
+        raise HTTPException(status_code=422, detail="Choose a supported difficulty")
     docs = db.document_texts(course["id"], user["id"], payload.get("document_ids") or None)
     if not docs:
         raise HTTPException(status_code=409, detail="Upload study material before starting a quiz")
-    selected_concepts = set(payload.get("concepts") or [])
+    selected_concepts = list(dict.fromkeys(item.strip() for item in payload.get("concepts") or [] if isinstance(item, str) and item.strip()))
     source = "\n\n".join(f"{doc['filename']}\n{doc.get('text','')}" for doc in docs)
     revision = db.incorrect_questions(user["id"], course["id"])
     if selected_concepts:
         revision = [item for item in revision if item.get("concept") in selected_concepts]
-    revision = [item for item in revision if item.get("type") in types][: max(1, count // 3)]
+    revision = [item for item in revision if item.get("type") in types and (not difficulty or item.get("difficulty") == difficulty)]
+    revision = list({item["id"]: item for item in revision}.values())[: max(1, count // 3)]
     fresh_count = max(0, count - len(revision))
     generated = []
     warning = ""
     if fresh_count:
         try:
             service = GeminiService()
-            generated = service.generate_questions(course["name"], source, fresh_count, types, difficulty)
+            generated = service.generate_questions(course["name"], source, fresh_count, types, difficulty, selected_concepts)
         except RuntimeError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        except Exception as exc:
+            logger.warning("Gemini question generation unavailable (%s)", type(exc.__cause__ or exc).__name__)
             if not revision:
-                raise HTTPException(status_code=502, detail=str(exc)) from exc
-            warning = str(exc)
+                raise HTTPException(status_code=503, detail="Question generation is unavailable right now. Try again shortly.") from exc
+            warning = "Question generation is unavailable. This quiz uses previously missed questions."
+        except ValueError as exc:
+            if not revision:
+                raise HTTPException(status_code=502, detail="Question generation returned an invalid response. Try again.") from exc
+            warning = "New questions could not be generated. This quiz uses previously missed questions."
     questions = []
     for item in generated:
         question = item.model_dump()
         question["id"] = new_id("q_")
         question["course_id"] = course["id"]
-        if selected_concepts and question["concept"] not in selected_concepts:
-            question["concept"] = next(iter(selected_concepts))
         db.save_question(user["id"], course["id"], question)
         questions.append(question)
     questions.extend(revision)
     questions = questions[:count]
     if not questions:
-        raise HTTPException(status_code=409, detail="No questions could be prepared from the selected material")
+        raise HTTPException(status_code=409, detail="No questions matched the selected material and filters. Try more source material or fewer filters.")
     engine = AdaptiveLearningEngine()
     for question in questions:
         engine.initialize_concept(question["concept"])
@@ -126,7 +134,7 @@ def submit_answer(quiz_id: str, payload: AnswerSubmission, user: dict = Depends(
     quiz["recommended_id"] = recommended["id"] if recommended else None
     db.save_quiz(quiz)
     reveal = quiz["feedback"] == "immediate" or quiz["status"] == "completed"
-    return {"quiz": _public_quiz(quiz, reveal=reveal), "recommendation": _explain(quiz, recommended) if recommended else None, "result": _result(question, quiz["answers"][payload.question_id]) if reveal else None}
+    return {"quiz": _public_quiz(quiz), "recommendation": _explain(quiz, recommended) if recommended else None, "result": _result(question, quiz["answers"][payload.question_id]) if reveal else None}
 
 
 @router.post("/{quiz_id}/flag")
@@ -212,18 +220,19 @@ def _result(question: dict, answer: dict) -> dict:
     return {"correct": answer.get("correct"), "self_assessment": answer.get("self_assessment"), "explanation": question.get("explanation"), "correct_answer": question.get("correct_answer"), "solution_steps": question.get("solution_steps") or [], "formula": question.get("formula") or "", "keywords": question.get("keywords") or []}
 
 
-def _public_quiz(quiz: dict, reveal: bool = False) -> dict:
+def _public_quiz(quiz: dict) -> dict:
+    show = quiz["status"] == "completed" or quiz["feedback"] == "immediate"
     questions = []
     for question in quiz["questions"]:
-        public = {key: value for key, value in question.items() if key not in {"correct_answer", "explanation", "solution_steps", "formula"}}
+        public = {key: value for key, value in question.items() if key not in {"correct_answer", "explanation", "solution_steps", "formula", "keywords"}}
         public["answered"] = question["id"] in quiz["answers"]
         public["flagged"] = question["id"] in quiz["flagged"]
-        if reveal or (quiz["feedback"] == "immediate" and public["answered"]):
+        if show and public["answered"]:
             public["correct_answer"] = question.get("correct_answer")
             public["explanation"] = question.get("explanation")
             public["solution_steps"] = question.get("solution_steps") or []
             public["formula"] = question.get("formula") or ""
+            public["keywords"] = question.get("keywords") or []
         questions.append(public)
-    show = reveal or quiz["feedback"] == "immediate"
     answers = quiz["answers"] if show else {key: {"answer": value["answer"], "skipped": value.get("skipped")} for key, value in quiz["answers"].items()}
     return {**quiz, "questions": questions, "answers": answers}

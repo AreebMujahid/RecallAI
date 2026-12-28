@@ -32,11 +32,10 @@ def build_plan(concepts: list[dict], target: float, minutes: int, algorithm: str
 
     runner = ida_star if algorithm == "ida" else astar
     result = runner(start, goal, neighbors, heuristic)
-    total = sum(step["minutes"] for step in result["path"])
     trimmed = []
     used = 0
     for step in result["path"]:
-        if used + step["minutes"] > minutes and trimmed:
+        if used + step["minutes"] > minutes:
             break
         trimmed.append(step)
         used += step["minutes"]
@@ -53,5 +52,9 @@ def build_plan(concepts: list[dict], target: float, minutes: int, algorithm: str
         "execution_time": result["execution_time"],
         "peak_memory": result["peak_memory"],
         "path_cost": result["cost"],
-        "message": "Full target is reachable inside the model." if complete else "This is the best feasible partial plan inside the study-time budget. It is an estimate, not a guarantee of learning.",
+        "message": (
+            "Full target is reachable inside the model." if complete else
+            "This is the best feasible partial plan inside the study-time budget. It is an estimate, not a guarantee of learning." if trimmed else
+            "No study steps fit this plan. Try allowing more time or choosing a different target."
+        ),
     }
