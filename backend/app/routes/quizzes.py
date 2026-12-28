@@ -157,7 +157,7 @@ def _update_mastery(quiz: dict, question: dict, correct: bool, weight: float) ->
         engine.initialize_concept(question["concept"])
     if weight < 1 and not correct:
         correct = False
-    mastery = engine.update_mastery(question["concept"], correct)
+    mastery = engine.update_answer(question["concept"], correct)["mastery"]
     quiz["mastery"][question["concept"]] = mastery
     rows = {row["concept"]: row for row in db.mastery_rows(quiz["user_id"], quiz["course_id"])}
     current = rows.get(question["concept"], {"correct": 0, "total": 0})
