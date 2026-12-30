@@ -35,7 +35,7 @@ export default function AdaptiveQuiz() {
 function QuizSession({ initialCourse, focus }: { initialCourse: string; focus: string }) {
   const [courses, setCourses] = useState<Option[] | null>(null)
   const [courseId, setCourseId] = useState(initialCourse)
-  const [materials, setMaterials] = useState<{ courseId: string; concepts: Option[]; docs: Option[] } | null>(null)
+  const [materials, setMaterials] = useState<{ courseId: string; docs: Option[] } | null>(null)
   const [form, setForm] = useState({
     count: 12, mode: 'adaptive', difficulty: 'medium', feedback: 'immediate',
     types: ['mcq', 'true_false', 'short_answer', 'numerical'] as QuestionType[],
@@ -67,12 +67,10 @@ function QuizSession({ initialCourse, focus }: { initialCourse: string; focus: s
   useEffect(() => {
     if (!courseId) return
     let active = true
-    Promise.all([
-      api.get<Option[]>(`/concepts/course/${courseId}`),
-      api.get<{ id: string; filename: string }[]>(`/documents/course/${courseId}`),
-    ]).then(([concepts, docs]) => {
-      if (active) setMaterials({ courseId, concepts: concepts.data, docs: docs.data.map((doc) => ({ id: doc.id, name: doc.filename })) })
-    }).catch((err) => { if (active) setError(apiError(err, 'Could not load materials for this course.')) })
+    api.get<{ id: string; filename: string }[]>(`/documents/course/${courseId}`)
+      .then(({ data }) => {
+        if (active) setMaterials({ courseId, docs: data.map((doc) => ({ id: doc.id, name: doc.filename })) })
+      }).catch((err) => { if (active) setError(apiError(err, 'Could not load materials for this course.')) })
     return () => { active = false }
   }, [courseId])
   useEffect(() => { if (current || summary) panelTitle.current?.focus() }, [current, summary])
@@ -131,7 +129,6 @@ function QuizSession({ initialCourse, focus }: { initialCourse: string; focus: s
 
   if (!quiz) {
     const sources = materials?.courseId === courseId ? materials : null
-    const topics = Array.from(new Set([...(sources?.concepts.map((item) => item.name) ?? []), ...form.concepts]))
     return <div className="dashboard-page">
       <header className="page-header"><div><p className="breadcrumb">Quiz</p><h1>Set up a practice quiz</h1><p className="hint">Generate questions from your course materials.</p></div></header>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -153,7 +150,6 @@ function QuizSession({ initialCourse, focus }: { initialCourse: string; focus: s
                 {form.mode === 'manual' && <label>Difficulty<select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label>}
               </div>
               <fieldset><legend>Question types</legend><div className="choice-grid">{(Object.keys(TYPES) as QuestionType[]).map((type) => <label key={type}><input type="checkbox" checked={form.types.includes(type)} onChange={() => setForm({ ...form, types: toggle(form.types, type) })} />{TYPES[type]}</label>)}</div>{!form.types.length && <p className="hint">Choose at least one type.</p>}</fieldset>
-              <fieldset><legend>Topics (optional)</legend><div className="choice-grid">{topics.map((name) => <label key={name}><input type="checkbox" checked={form.concepts.includes(name)} onChange={() => setForm({ ...form, concepts: toggle(form.concepts, name) })} />{name}</label>)}{!topics.length && <p className="hint">No topics available to filter by.</p>}</div></fieldset>
               <fieldset><legend>Documents (optional)</legend><div className="choice-grid">{sources?.docs.map((doc) => <label key={doc.id}><input type="checkbox" checked={form.document_ids.includes(doc.id)} onChange={() => setForm({ ...form, document_ids: toggle(form.document_ids, doc.id) })} />{doc.name}</label>)}</div><p className="hint">Leave this empty to use all course documents.</p></fieldset>
             </div>
           </details>

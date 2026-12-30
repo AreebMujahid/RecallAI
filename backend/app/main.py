@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routes import auth, courses, documents, questions, quizzes, concepts, analytics, revision, planner, benchmark, settings as settings_routes
+from app.routes import auth, courses, documents, questions, quizzes, concepts, analytics, revision, planner, settings as settings_routes
 
 app = FastAPI(title="RecallAI API", version="0.1.0")
 app.add_middleware(
@@ -22,7 +22,6 @@ app.include_router(concepts.router)
 app.include_router(analytics.router)
 app.include_router(revision.router)
 app.include_router(planner.router)
-app.include_router(benchmark.router)
 app.include_router(settings_routes.router)
 
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { BrainCircuit, ClipboardCheck, FlaskConical, GraduationCap, LayoutDashboard, Library, LogOut, Moon, PanelLeft, RotateCcw, Settings, Sun } from 'lucide-react'
+import { BrainCircuit, ClipboardCheck, GraduationCap, LayoutDashboard, Library, LogOut, Moon, PanelLeft, RotateCcw, Settings, Sun } from 'lucide-react'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -12,9 +12,6 @@ const groups = [
     ['/app/planner', BrainCircuit, 'Study planner'],
     ['/app/revision', RotateCcw, 'Revision'],
     ['/app/questions', Library, 'Question bank'],
-  ]},
-  { label: 'Lab', links: [
-    ['/app/benchmark', FlaskConical, 'Benchmarks'],
   ]},
 ] as const
 

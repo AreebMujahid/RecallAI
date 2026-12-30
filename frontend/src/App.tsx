@@ -14,7 +14,6 @@ import KnowledgeMap from './pages/KnowledgeMap'
 import Analytics from './pages/Analytics'
 import RevisionPlanner from './pages/RevisionPlanner'
 import Planner from './pages/Planner'
-import Benchmark from './pages/Benchmark'
 import Settings from './pages/Settings'
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -49,7 +48,6 @@ export default function App() {
               <Route path="analytics" element={<Analytics />} />
               <Route path="revision" element={<RevisionPlanner />} />
               <Route path="planner" element={<Planner />} />
-              <Route path="benchmark" element={<Benchmark />} />
               <Route path="settings" element={<Settings />} />
             </Route>
           </Routes>

@@ -6,7 +6,7 @@ RecallAI is an adaptive learning platform for university study. Students sign in
 
 Sign-in and stored learning data live in Supabase. The API extracts document text, asks Gemini for questions, and calculates mastery, revision, and study plans.
 
-Start in **Courses** to upload study materials, then use **Quiz** to practice, **Revision** to revisit specific topics, and **Study planner** to budget your time. **Lab → Benchmarks** keeps algorithm comparisons separate from the study workflow.
+Start in **Courses** to upload study materials, then use **Quiz** to practice, **Revision** to revisit specific topics, and **Study planner** to budget your time.
 
 ## Layout
 
