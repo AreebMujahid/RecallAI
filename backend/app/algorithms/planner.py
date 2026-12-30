@@ -1,3 +1,5 @@
+from math import ceil
+
 from .search import astar, ida_star
 
 
@@ -6,8 +8,9 @@ def build_plan(concepts: list[dict], target: float, minutes: int, algorithm: str
     if not names:
         return {"complete": False, "path": [], "message": "No concepts are available to plan.", "algorithm": algorithm}
     prereq = {concept["name"]: set(concept.get("prerequisites") or []) for concept in concepts}
-    levels = {name: min(4, int(round(next(c["mastery"] for c in concepts if c["name"] == name) * 4))) for name in names}
-    goal_level = min(4, max(1, int(round(target * 4))))
+    # Round down, so a topic at 73% still counts as below a 75% target.
+    levels = {name: min(4, int(next(c["mastery"] for c in concepts if c["name"] == name) * 4 + 1e-9)) for name in names}
+    goal_level = min(4, max(1, ceil(target * 4 - 1e-9)))
     start = tuple(levels[name] for name in names)
 
     def goal(state: tuple) -> bool:
@@ -82,8 +85,30 @@ def _assign_days(steps: list[dict], limit: int) -> list[dict]:
     return placed
 
 
-def build_schedule(concepts: list[dict], target: float, days: int, minutes: int, algorithm: str = "astar") -> dict:
-    """Plan every topic in groups of six, then spread the steps over the available days."""
+def _add_reviews(path: list[dict], pool: list[dict], days: int, minutes: int) -> list[dict]:
+    """Fill the time left each day with spaced review, longest-unseen topics first and at most once a day."""
+    mastery = {item["name"]: item["mastery"] for item in pool}
+    last_seen = {item["name"]: 0 for item in pool if item.get("attempted")}
+    filled = []
+    for day in range(1, days + 1):
+        today = [step for step in path if step["day"] == day]
+        filled.extend(today)
+        free = minutes - sum(step["minutes"] for step in today)
+        studied = {step["concept"] for step in today}
+        due = sorted((name for name in last_seen if name not in studied), key=lambda name: (last_seen[name], mastery[name]))
+        if due:
+            length = max(8, min(20, free // len(due)))
+            for name in due[: free // length]:
+                filled.append({"concept": name, "minutes": length, "activity": "Review", "day": day})
+                last_seen[name] = day
+        last_seen.update((name, day) for name in studied)
+    return filled
+
+
+def build_schedule(
+    concepts: list[dict], target: float, days: int, minutes: int, algorithm: str = "astar", review: list[dict] | None = None,
+) -> dict:
+    """Plan every topic in groups of six, do those steps first, then use the remaining time for spaced review."""
     ordered = _in_study_order(concepts)
     groups = [build_plan(ordered[start:start + 6], target, 10**6, algorithm) for start in range(0, len(ordered), 6)]
     if not groups:
@@ -93,19 +118,15 @@ def build_schedule(concepts: list[dict], target: float, days: int, minutes: int,
     for step in (step for group in groups for step in group["path"]):
         steps.append({**step, "activity": "Study" if step["concept"] in fresh else step["activity"]})
         fresh.discard(step["concept"])
-    needed = sum(step["minutes"] for step in steps)
     path = []
-    if steps and max(step["minutes"] for step in steps) <= minutes:
-        # Use the lightest daily load that still finishes in time.
-        lightest = max(-(-needed // days), max(step["minutes"] for step in steps))
-        for limit in range(min(lightest, minutes), minutes + 1):
-            path = _assign_days(steps, limit)
-            if path[-1]["day"] <= days:
-                break
-        path = [step for step in path if step["day"] <= days]
-    elif steps:
-        path = [{**step, "day": 1} for step in steps[:1] if step["minutes"] <= minutes]
+    for step in _assign_days(steps, minutes):
+        if step["day"] > days or step["minutes"] > minutes:
+            break
+        path.append(step)
     complete = all(group["complete"] for group in groups) and len(path) == len(steps)
+    required = sum(step["minutes"] for step in path)
+    if complete:
+        path = _add_reviews(path, review or concepts, days, minutes)
     return {
         "algorithm": groups[0]["algorithm"],
         "complete": complete,
@@ -113,7 +134,8 @@ def build_schedule(concepts: list[dict], target: float, days: int, minutes: int,
         "path": path,
         "days": days,
         "minutes_per_day": minutes,
-        "topics": len(ordered),
+        "topics": len({step["concept"] for step in path}),
+        "required_minutes": required,
         "estimated_minutes": sum(step["minutes"] for step in path),
         "budget_minutes": days * minutes,
         "target_mastery": target,

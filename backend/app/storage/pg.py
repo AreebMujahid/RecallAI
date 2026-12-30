@@ -49,6 +49,9 @@ class PostgresDatabase:
         return row
 
     def ensure_profile(self, user_id: str, email: str, name: str) -> dict:
+        existing = self.user_by_id(user_id)
+        if existing:
+            return existing
         self._write(
             """INSERT INTO profiles (id, name, email, preferences)
                VALUES (%s, %s, %s, %s)

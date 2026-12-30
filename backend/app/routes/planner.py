@@ -19,11 +19,12 @@ def create_plan(payload: dict, user: dict = Depends(current_user)):
     chosen = payload.get("concepts") or []
     if chosen:
         concepts = [item for item in concepts if item["name"] in chosen or item["id"] in chosen]
+    review = concepts
     if payload.get("mode") == "automatic":
         concepts = [item for item in concepts if item.get("mastery", 0.35) < float(payload.get("target") or 0.75)] or concepts
     days = max(1, min(int(payload.get("days") or 1), 84))
     minutes = max(1, min(int(payload.get("minutes") or 60), 1440))
-    plan = build_schedule(concepts, float(payload.get("target") or 0.75), days, minutes, payload.get("algorithm") or "astar")
+    plan = build_schedule(concepts, float(payload.get("target") or 0.75), days, minutes, payload.get("algorithm") or "astar", review)
     record = {"id": new_id("plan_"), "user_id": user["id"], "course_id": course["id"], **plan}
     db.save_plan(record)
     return record
