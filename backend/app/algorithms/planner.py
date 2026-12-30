@@ -58,3 +58,72 @@ def build_plan(concepts: list[dict], target: float, minutes: int, algorithm: str
             "No study steps fit this plan. Try allowing more time or choosing a different target."
         ),
     }
+
+
+def _in_study_order(concepts: list[dict]) -> list[dict]:
+    """Stable order with every prerequisite before the topics that need it."""
+    waiting = list(concepts)
+    ordered: list[dict] = []
+    while waiting:
+        names = {item["name"] for item in waiting}
+        ready = next((item for item in waiting if not (set(item.get("prerequisites") or []) - {item["name"]}) & names), waiting[0])
+        waiting.remove(ready)
+        ordered.append(ready)
+    return ordered
+
+
+def _assign_days(steps: list[dict], limit: int) -> list[dict]:
+    day, used, placed = 1, 0, []
+    for step in steps:
+        if used + step["minutes"] > limit:
+            day, used = day + 1, 0
+        used += step["minutes"]
+        placed.append({**step, "day": day})
+    return placed
+
+
+def build_schedule(concepts: list[dict], target: float, days: int, minutes: int, algorithm: str = "astar") -> dict:
+    """Plan every topic in groups of six, then spread the steps over the available days."""
+    ordered = _in_study_order(concepts)
+    groups = [build_plan(ordered[start:start + 6], target, 10**6, algorithm) for start in range(0, len(ordered), 6)]
+    if not groups:
+        return build_plan([], target, minutes, algorithm)
+    fresh = {item["name"] for item in concepts if not item.get("attempted")}
+    steps = []
+    for step in (step for group in groups for step in group["path"]):
+        steps.append({**step, "activity": "Study" if step["concept"] in fresh else step["activity"]})
+        fresh.discard(step["concept"])
+    needed = sum(step["minutes"] for step in steps)
+    path = []
+    if steps and max(step["minutes"] for step in steps) <= minutes:
+        # Use the lightest daily load that still finishes in time.
+        lightest = max(-(-needed // days), max(step["minutes"] for step in steps))
+        for limit in range(min(lightest, minutes), minutes + 1):
+            path = _assign_days(steps, limit)
+            if path[-1]["day"] <= days:
+                break
+        path = [step for step in path if step["day"] <= days]
+    elif steps:
+        path = [{**step, "day": 1} for step in steps[:1] if step["minutes"] <= minutes]
+    complete = all(group["complete"] for group in groups) and len(path) == len(steps)
+    return {
+        "algorithm": groups[0]["algorithm"],
+        "complete": complete,
+        "partial": not complete,
+        "path": path,
+        "days": days,
+        "minutes_per_day": minutes,
+        "topics": len(ordered),
+        "estimated_minutes": sum(step["minutes"] for step in path),
+        "budget_minutes": days * minutes,
+        "target_mastery": target,
+        "nodes_expanded": sum(group["nodes_expanded"] for group in groups),
+        "execution_time": sum(group["execution_time"] for group in groups),
+        "peak_memory": max(group["peak_memory"] for group in groups),
+        "path_cost": sum(group["path_cost"] for group in groups),
+        "message": (
+            "Full target is reachable inside the model." if complete else
+            "This is the best feasible partial plan inside the study-time budget. It is an estimate, not a guarantee of learning." if path else
+            "No study steps fit this plan. Try allowing more time or choosing a different target."
+        ),
+    }

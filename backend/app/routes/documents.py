@@ -1,9 +1,10 @@
 from pathlib import Path
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.routes.auth import current_user
-from app.services.concepts import chunk_text, organize
+from app.services.concepts import chunk_text, refresh_topics
 from app.services.document_service import extract_text
 from app.services.file_store import store_course_file
 from app.storage.db import db, new_id
@@ -14,7 +15,8 @@ ALLOWED = {".pdf", ".ppt", ".pptx", ".docx", ".txt"}
 
 @router.post("/upload")
 async def upload_document(course_id: str, file: UploadFile = File(...), user: dict = Depends(current_user)):
-    if not db.course(course_id, user["id"]):
+    course = db.course(course_id, user["id"])
+    if not course:
         raise HTTPException(status_code=404, detail="Course not found")
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED:
@@ -46,9 +48,9 @@ async def upload_document(course_id: str, file: UploadFile = File(...), user: di
             raise HTTPException(status_code=502, detail="Could not store the uploaded file") from exc
         file_path.unlink(missing_ok=True)
     chunks = chunk_text(text, file.filename or "document")
-    db.save_document({"id": document_id, "user_id": user["id"], "course_id": course_id, "filename": file.filename, "path": stored_path, "text": text[:30000], "chunks": chunks})
-    concepts = organize(db.document_texts(course_id, user["id"]))
-    db.replace_concepts(user["id"], course_id, concepts)
+    document = {"id": document_id, "user_id": user["id"], "course_id": course_id, "filename": file.filename, "path": stored_path, "text": text[:30000], "chunks": chunks}
+    db.save_document(document)
+    concepts = await run_in_threadpool(refresh_topics, user["id"], course, document)
     return {"id": document_id, "filename": file.filename, "chunks": len(chunks), "concepts": len(concepts)}
 
 

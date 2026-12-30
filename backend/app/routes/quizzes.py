@@ -8,6 +8,7 @@ from app.algorithms.entropy import EntropyCalculator
 from app.algorithms.information_gain import InformationGainSelector
 from app.models.schemas import AnswerSubmission
 from app.routes.auth import current_user
+from app.services.concepts import has_outline
 from app.services.gemini_service import GeminiService
 from app.services.numerical import grade_numerical
 from app.storage.db import db, new_id
@@ -51,7 +52,9 @@ def start_quiz(payload: dict, user: dict = Depends(current_user)):
     if fresh_count:
         try:
             service = GeminiService()
-            generated = service.generate_questions(course["name"], source, fresh_count, types, difficulty, selected_concepts)
+            outline = db.concepts(course["id"], user["id"])
+            topics = [item["name"] for item in outline] if has_outline(outline) else []
+            generated = service.generate_questions(course["name"], source, fresh_count, types, difficulty, selected_concepts, topics)
         except RuntimeError as exc:
             logger.warning("Gemini question generation unavailable (%s)", type(exc.__cause__ or exc).__name__)
             if not revision:
